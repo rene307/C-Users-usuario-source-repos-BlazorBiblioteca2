@@ -1,0 +1,120 @@
+﻿@page "/libros"
+@using BlazorBiblioteca2.Shared
+@using System.Net.Http.Json        <!-- necesario para GetFromJsonAsync/PostAsJsonAsync -->
+@inject HttpClient Http
+
+<h3 class="mb-3">Gestión de Libros</h3>
+
+<EditForm Model="libro" OnValidSubmit="Guardar">
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+
+    <div class="row g-3">
+        <div class="col-md-6">
+            <label class="form-label">Nombre</label>
+            <InputText class="form-control" @bind-Value="libro.NombreLibro" />
+            <ValidationMessage For="() => libro.NombreLibro" />
+        </div>
+
+        <div class="col-md-6">
+            <label class="form-label">Autor</label>
+            <InputText class="form-control" @bind-Value="libro.Autor" />
+            <ValidationMessage For="() => libro.Autor" />
+        </div>
+
+        <div class="col-6 col-md-3">
+            <label class="form-label">Páginas</label>
+            <InputNumber class="form-control" @bind-Value="libro.NumPaginas" />
+            <ValidationMessage For="() => libro.NumPaginas" />
+        </div>
+
+        <div class="col-6 col-md-3">
+            <label class="form-label">Publicación</label>
+            <InputDate class="form-control" @bind-Value="libro.FechaPublicacion" />
+            <ValidationMessage For="() => libro.FechaPublicacion" />
+        </div>
+
+        <div class="col-12">
+            <button type="submit" class="btn btn-primary">Guardar</button>
+        </div>
+    </div>
+</EditForm>
+
+@if (!string.IsNullOrWhiteSpace(mensaje))
+{
+    <div class="alert alert-info mt-3">@mensaje</div>
+}
+
+<h4 class="mt-4">Listado</h4>
+
+<table class="table table-sm table-striped align-middle">
+    <thead class="table-light">
+        <tr>
+            <th>Id</th>
+            <th>Nombre</th>
+            <th>Autor</th>
+            <th>Páginas</th>
+            <th>Publicación</th>
+            <th></th>
+        </tr>
+    </thead>
+    <tbody>
+    @foreach (var l in libros)
+    {
+        <tr>
+            <td>@l.Id</td>
+            <td>@l.NombreLibro</td>
+            <td>@l.Autor</td>
+            <td>@l.NumPaginas</td>
+            <td>@l.FechaPublicacion.ToString("dd-MM-yyyy")</td>   <!-- <- aquí el cambio -->
+            <td class="text-nowrap">
+                <button class="btn btn-outline-secondary btn-sm me-1" @onclick="() => Editar(l)">Editar</button>
+                <button class="btn btn-outline-danger btn-sm" @onclick="() => Eliminar(l.Id)">Eliminar</button>
+            </td>
+        </tr>
+    }
+    </tbody>
+</table>
+
+@code {
+    List<Libro> libros = new();
+
+    // Fecha por defecto válida para SQL Server (evita 0001-01-01)
+    Libro libro = new() { FechaPublicacion = DateTime.Today };
+
+    string? mensaje;
+
+    protected override async Task OnInitializedAsync() => await Cargar();
+
+    async Task Cargar()
+        => libros = await Http.GetFromJsonAsync<List<Libro>>("api/libro") ?? new();
+
+    async Task Guardar()
+    {
+        var resp = (libro.Id == 0)
+            ? await Http.PostAsJsonAsync("api/libro", libro)
+            : await Http.PutAsJsonAsync($"api/libro/{libro.Id}", libro);
+
+        mensaje = await resp.Content.ReadAsStringAsync();
+        await Cargar();
+
+        // Resetea el formulario con fecha válida
+        libro = new() { FechaPublicacion = DateTime.Today };
+    }
+
+    void Editar(Libro l) => libro = new Libro
+    {
+        Id = l.Id,
+        NombreLibro = l.NombreLibro,
+        Autor = l.Autor,
+        NumPaginas = l.NumPaginas,
+        FechaPublicacion = l.FechaPublicacion
+    };
+
+    async Task Eliminar(int id)
+    {
+        var resp = await Http.DeleteAsync($"api/libro/{id}");
+        mensaje = await resp.Content.ReadAsStringAsync();
+        await Cargar();
+    }
+}

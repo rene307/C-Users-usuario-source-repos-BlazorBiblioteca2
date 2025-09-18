@@ -1,0 +1,76 @@
+﻿@* @page "/libros" *@
+@using BlazorBiblioteca2.Shared
+@using System.Net.Http.Json
+@using Microsoft.AspNetCore.Components.Forms
+@inject HttpClient Http
+
+<h3>Gestión de Libros</h3>
+
+<EditForm Model="libro" OnValidSubmit="Guardar">
+  <div><label>Nombre</label> <InputText @bind-Value="libro.NombreLibro" /></div>
+  <div><label>Autor</label> <InputText @bind-Value="libro.Autor" /></div>
+  <div><label>Páginas</label> <InputNumber @bind-Value="libro.NumPaginas" /></div>
+  <div><label>Publicación</label> <InputDate @bind-Value="libro.FechaPublicacion" /></div>
+  <button type="submit">Guardar</button>
+</EditForm>
+
+@if (!string.IsNullOrWhiteSpace(mensaje))
+{
+  <p>@mensaje</p>
+}
+
+<h4>Listado</h4>
+<ul>
+  @foreach (var l in libros)
+  {
+    <li @key="l.Id">
+      <b>@l.NombreLibro</b> — @l.Autor — @l.NumPaginas — @l.FechaPublicacion.ToShortDateString()
+      <button @onclick="() => Editar(l)">Editar</button>
+      <button @onclick="() => Eliminar(l.Id)">Eliminar</button>
+    </li>
+  }
+</ul>
+
+@code {
+  // ✅ Por defecto hoy (evita 0001-01-01 que SQL Server no acepta)
+  Libro libro = new() { FechaPublicacion = DateTime.Today };
+
+  List<Libro> libros = new();
+  string mensaje = "";
+
+  protected override async Task OnInitializedAsync() => await Cargar();
+
+  async Task Cargar() =>
+      libros = await Http.GetFromJsonAsync<List<Libro>>("api/libro") ?? new();
+
+  async Task Guardar()
+  {
+    if (libro.FechaPublicacion == default)
+        libro.FechaPublicacion = DateTime.Today;
+
+    var resp = (libro.Id == 0)
+      ? await Http.PostAsJsonAsync("api/libro", libro)
+      : await Http.PutAsJsonAsync($"api/libro/{libro.Id}", libro);
+
+    mensaje = await resp.Content.ReadAsStringAsync();
+    await Cargar();
+
+    // ✅ Reinicia el formulario con fecha válida
+    libro = new() { FechaPublicacion = DateTime.Today };
+  }
+
+  void Editar(Libro l) => libro = new Libro {
+    Id = l.Id,
+    NombreLibro = l.NombreLibro,
+    Autor = l.Autor,
+    NumPaginas = l.NumPaginas,
+    FechaPublicacion = l.FechaPublicacion
+  };
+
+  async Task Eliminar(int id)
+  {
+    var resp = await Http.DeleteAsync($"api/libro/{id}");
+    mensaje = await resp.Content.ReadAsStringAsync();
+    await Cargar();
+  }
+}
